@@ -23,20 +23,28 @@ function glow(col) {
 let QL = 2; // çizim kalitesi: 2 tam, 1 düşük çözünürlük, 0 sade
 /* Mürekkep kontur: şekli ayrı tuvale çizip titreyen koyu bir hatla basar */
 const inkA = mk(8, 8), inkB = mk(8, 8), iA = inkA.getContext('2d'), iB = inkB.getContext('2d');
-function ink(x, X, Y, R, t, fn, w = 1.7) {
-  const k = Math.abs(x.getTransform().a) || 1, n = Math.ceil(R * 2 * k), z = n / k;
-  for (const c of [inkA, inkB]) if (c.width < n) { c.width = c.height = n; }
-  iA.setTransform(1, 0, 0, 1, 0, 0); iA.clearRect(0, 0, n, n); iA.setTransform(k, 0, 0, k, (R - X) * k, (R - Y) * k); iA.globalAlpha = 1; fn(iA);
-  iB.globalCompositeOperation = 'copy'; iB.drawImage(inkA, 0, 0); iB.globalCompositeOperation = 'source-in'; iB.fillStyle = '#07060b'; iB.fillRect(0, 0, n, n); iB.globalCompositeOperation = 'source-over';
-  const b = Math.floor(t / 8) * 1.7; for (let i = 0, m = QL ? 6 : 4; i < m; i++) { const a = i * 6.283 / m + b, q = w * (.8 + .35 * Math.sin(b * 3 + i * 2.1)); x.drawImage(inkB, 0, 0, n, n, X - R + Math.cos(a) * q, Y - R + Math.sin(a) * q, z, z); }
-  x.drawImage(inkA, 0, 0, n, n, X - R, Y - R, z, z);
+const sprites = new Map; // key -> hazır sprite; şekiller her karede değil, birkaç adımda bir yeniden çizilir
+function ink(x, X, Y, R, t, fn, w, key, every, sig) {
+  const k = Math.abs(x.getTransform().a) || 1, n = Math.ceil(R * 2 * k), z = n / k, q = Math.floor(t / every);
+  let c = sprites.get(key);
+  if (!c || c.n !== n || c.q !== q || c.sig !== sig) {
+    if (!c || c.n !== n) { c = { c: mk(n, n), n }; c.x = c.c.getContext('2d'); if (sprites.size > 90) sprites.clear(); sprites.set(key, c); }
+    c.q = q; c.sig = sig;
+    for (const u of [inkA, inkB]) if (u.width < n) { u.width = u.height = n; }
+    iA.setTransform(1, 0, 0, 1, 0, 0); iA.clearRect(0, 0, n, n); iA.setTransform(k, 0, 0, k, (R - X) * k, (R - Y) * k); iA.globalAlpha = 1; fn(iA);
+    iB.globalCompositeOperation = 'source-over'; iB.clearRect(0, 0, n, n); iB.drawImage(inkA, 0, 0, n, n, 0, 0, n, n); iB.globalCompositeOperation = 'source-in'; iB.fillStyle = '#07060b'; iB.fillRect(0, 0, n, n);
+    c.x.clearRect(0, 0, n, n); const b = Math.floor(t / 8) * 1.7, m = QL ? 6 : 4;
+    for (let i = 0; i < m; i++) { const a = i * 6.283 / m + b, d = w * k * (.8 + .35 * Math.sin(b * 3 + i * 2.1)); c.x.drawImage(inkB, 0, 0, n, n, Math.cos(a) * d, Math.sin(a) * d, n, n); }
+    c.x.drawImage(inkA, 0, 0, n, n, 0, 0, n, n);
+  }
+  x.drawImage(c.c, X - R, Y - R, z, z);
 }
 /* Film greni, köşe karartması, ön plan siluetleri */
 const grain = (() => { const c = mk(256, 256), x = c.getContext('2d'), d = x.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() < .5 ? 0 : 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = Math.random() * 18; } x.putImageData(d, 0, 0); return c; })();
-let vig = null;
+let vig = null, grainP = null;
 function finish(x, VW, VH, t, still) {
   if (!vig || vig.w !== VW) { vig = mk(VW / 4, VH / 4); vig.w = VW; const v = vig.getContext('2d'), g = v.createRadialGradient(VW / 8, VH / 8, VH / 11, VW / 8, VH / 8, VW / 6.4); g.addColorStop(0, 'rgba(3,3,8,0)'); g.addColorStop(1, 'rgba(3,3,8,.72)'); v.fillStyle = g; v.fillRect(0, 0, VW / 4, VH / 4); }
-  x.drawImage(vig, 0, 0, VW, VH); const n = still ? 0 : Math.floor(t / 4), ox = -(n * 97 % 256), oy = -(n * 61 % 256); for (let i = ox; i < VW; i += 256) for (let j = oy; j < VH; j += 256) x.drawImage(grain, i, j);
+  x.drawImage(vig, 0, 0, VW, VH); const n = still ? 0 : Math.floor(t / 4), ox = n * 97 % 256, oy = n * 61 % 256; x.save(); x.translate(-ox, -oy); x.fillStyle = grainP || (grainP = x.createPattern(grain, 'repeat')); x.fillRect(ox, oy, VW, VH); x.restore();
 }
 const foreCache = {};
 function fore(x, pi, cx, cy, VW, VH, RH) {
@@ -50,7 +58,8 @@ function fore(x, pi, cx, cy, VW, VH, RH) {
   }
   let ox = -((cx * 1.35) % W); if (ox > 0) ox -= W; const oy = VH - 615 + (RH > VH ? (1 - cy / (RH - VH)) * 90 : 0); for (; ox < VW; ox += W) x.drawImage(foreCache[pi], ox, oy, W, 660);
 }
-function fog(x, pi, cx, cy, VW, VH, t, a, sp) { const g = glow(PAL[pi].far); x.globalAlpha = a; for (let i = 0; i < 6; i++) { const w = 520 + i * 60, X = ((i * 371 + t * (.18 + i * .04) - cx * sp) % (VW + w) + VW + w) % (VW + w) - w; x.drawImage(g, X, VH * (.52 + .07 * (i % 4)) + Math.sin(t / 130 + i) * 14, w, 190); } x.globalAlpha = 1; }
+const fogC = mk(160, 90), fogX = fogC.getContext('2d');
+function fog(x, pi, cx, cy, VW, VH, t, a, sp) { const g = glow(PAL[pi].far), out = x; x = fogX; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 160, 90); x.setTransform(160 / VW, 0, 0, 90 / VH, 0, 0); for (let i = 0; i < 6; i++) { const w = 520 + i * 60, X = ((i * 371 + t * (.18 + i * .04) - cx * sp) % (VW + w) + VW + w) % (VW + w) - w; x.drawImage(g, X, VH * (.52 + .07 * (i % 4)) + Math.sin(t / 130 + i) * 14, w, 190); } out.globalAlpha = a; out.drawImage(fogC, 0, 0, VW, VH); out.globalAlpha = 1; }
 /* Paralaks sütun sıraları */
 const layerCache = {};
 function layers(pi) {
@@ -94,7 +103,7 @@ function drawBG(x, pi, cx, cy, VW, VH, RH, t) {
   x.drawImage(L.sky, 0, 0, 8, 760, 0, 0, VW, VH);
   L.out.forEach((l, i) => {
     const oy = -(760 - VH) * (.35 + .65 * k); let ox = -((cx * l.spd) % l.W); if (ox > 0) ox -= l.W;
-    for (; ox < VW; ox += l.W) x.drawImage(l.c, Math.round(ox), Math.round(oy));
+    for (; ox < VW; ox += l.W) x.drawImage(l.c, ox, oy);
     if (i < 2) { // süzülen ışık
       x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = .06 + .015 * Math.sin(t / 90 + i); x.fillStyle = PAL[pi].edge;
       for (let j = 0; j < 3; j++) { const a = ((j * 430 + i * 190 - cx * l.spd * .8) % 1300 + 1300) % 1300 - 150; x.beginPath(); x.moveTo(a, -10); x.lineTo(a + 60 + j * 25, -10); x.lineTo(a - 60 + j * 20, VH); x.lineTo(a - 230, VH); x.fill(); }
@@ -198,7 +207,7 @@ function drawHero(x, X, Y, f, a, ci, t, vx = 0, key = 'me', armed = true) {
   x.globalAlpha = .8; x.drawImage(g, 0, -53 + by, 14, 12); x.globalAlpha = 1; x.fillStyle = lite; x.beginPath(); x.moveTo(2.5, -48.5 + by); x.lineTo(10, -46.6 + by); x.lineTo(9.6, -44.8 + by); x.lineTo(4, -46 + by); x.fill();
   // omuzluk
   x.fillStyle = '#5d6874'; x.beginPath(); x.ellipse(-3, -36 + by, 7.5, 5, -.25, 0, 7); x.fill(); x.fillStyle = '#c9d3d8'; x.beginPath(); x.ellipse(-2, -38 + by, 5.5, 2, -.25, 0, 7); x.fill();
-  x.restore(); });
+  x.restore(); }, 1.7, 'h' + key, 2, f * 100 + a * 10 + (armed ? 1 : 0) + ci * 1000);
 }
 function drawSlash(x, X, Y, f, dir, k, ci, id = 0) { // k 0..1
   const [a, b] = FLAMES[ci] || FLAMES[0]; x.save(); x.translate(X, Y - 24);
@@ -209,7 +218,7 @@ function drawSlash(x, X, Y, f, dir, k, ci, id = 0) { // k 0..1
   x.globalAlpha = al; x.fillStyle = b; x.beginPath(); x.arc(2, 0, 80, a0 + .35, a1); x.arc(-5, 0, 80, a1, a0 + .35, true); x.fill();
   x.rotate(a1); x.translate(12, 0); if (id % 2) x.scale(1, -1); drawSword(x, 54, ci); x.restore();
 }
-function drawEnemy(x, e, t, P) { const big = e.w > 45; ink(x, e.x + e.w / 2, e.y + e.h / 2, big ? 200 : 62, t + e.i * 5, x => enemyArt(x, e, t, P), big ? 2.4 : 1.8); }
+function drawEnemy(x, e, t, P) { const big = e.w > 45; ink(x, e.x + e.w / 2, e.y + e.h / 2, big ? 200 : 62, t + e.i * 5, x => enemyArt(x, e, t, P), big ? 2.4 : 1.8, 'e' + e.i, big ? 2 : 3, e.st + e.f + (e.fl > 0)); }
 function enemyArt(x, e, t, P) {
   const cx = e.x + e.w / 2, fy = e.y + e.h; x.save(); x.translate(cx, fy); x.scale(e.f || 1, 1);
   const hot = e.fl > 0, C = (c) => hot ? '#fff6e0' : c;
@@ -260,7 +269,7 @@ function drawLamp(x, X, Y, lit, t, kind) {
   x.fillStyle = '#f2d69a'; x.fillRect(X - 16, Y - 55, 32, 2.5); if (kind === 'muhur') { x.fillStyle = '#f6d3c0'; x.beginPath(); x.arc(X, Y - 26, 6, 0, 7); x.fill(); }
   if (lit) flame(x, X, Y - 56, 1.5, 4, t); else { x.fillStyle = '#2b2026'; x.fillRect(X - 1, Y - 60, 2, 6); }
 }
-function drawThing(x, o, t) { const big = o.k === 'buyuk'; ink(x, o.x, o.y - (big ? 90 : 42), big ? 110 : 64, t + o.i * 5, x => thingArt(x, o, t)); }
+function drawThing(x, o, t) { const big = o.k === 'buyuk'; ink(x, o.x, o.y - (big ? 90 : 42), big ? 110 : 64, t + o.i * 5, x => thingArt(x, o, t), 1.7, 't' + o.i, 5, o.lit); }
 function thingArt(x, o, t) {
   const X = o.x, Y = o.y;
   if (o.k === 'lamba' || o.k === 'muhur') drawLamp(x, X, Y, o.lit, t + o.i * 13, o.k);

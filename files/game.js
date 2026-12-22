@@ -1,6 +1,6 @@
 /* Pusat: oyun döngüsü, dövüş, çok oyunculu, arayüz */
 {
-const $ = id => document.getElementById(id), cv = $('g'), X = cv.getContext('2d');
+const $ = id => document.getElementById(id), cv = $('g'), X = cv.getContext('2d', { alpha: false });
 const VH = 540; let VW = 960, S = 1;
 const TXT = {
   l1: ['Kazınmış yazı', ['“Burada yatan, sisle doğdu ve kılıcıyla gömüldü. Uyandırmayın.”']],
@@ -9,7 +9,7 @@ const TXT = {
   l4: ['Yanık not', ['“Buradan ötesi Işıksız. Üç kırmızı mühür ateşini yakmadan kapı açılmaz.”']],
   l5: ['Eski levha', ['“Kör Bekçi gözlerini kendi verdi. Gömdüğü savaşçının kalktığını görmek istemedi.”']]
 };
-const KEYS = [['Yürü', 'A D / ← →'], ['Zıpla', 'Boşluk / Z'], ['Vur (yukarı/aşağı ile yönlü)', 'J / X'], ['Atıl', 'Shift / L'], ['Kılıcı fırlat, tekrar bas: yanına ışınlan', 'K / C'], ['Sis patlaması (3 pus, isabette 1 can)', 'U / V'], ['Konuş, dinlen, oku', 'E'], ['Raftan aşağı in', 'Aşağı + Zıpla'], ['Mola ve harita', 'Esc / M'], ['Sesi kapat', 'N']];
+const KEYS = [['Yürü', 'A D / ← →'], ['Zıpla', 'Boşluk / Z'], ['Vur (yukarı/aşağı ile yönlü)', 'J / X'], ['Atıl', 'Shift / L'], ['Kılıcı fırlat, tekrar bas: yanına ışınlan', 'K / C'], ['Sis patlaması (3 pus, isabette 1 can)', 'U / V'], ['Konuş, dinlen, oku', 'E'], ['Raftan aşağı in', 'Aşağı + Zıpla'], ['Mola ve harita', 'Esc / M'], ['Sesi kapat', 'N'], ['FPS göster', 'F']];
 $('keys').innerHTML = KEYS.map(k => `<div><span>${k[0]}</span><b>${k[1]}</b></div>`).join('');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -23,11 +23,16 @@ const save = () => { if (mode !== 'menu') store.set('sonkandil1', G); };
 let mode = 'menu', R, tex, P, foes = [], shots = [], parts = [], things = [], tt = 0, cam = { x: 0, y: 0 }, shake = 0, stop = 0, fade = 1, banner = null, lit = {}, bossOn = false, dying = 0, toast = null;
 let hp = 5, oil = 0, inv = 0, atk = null, atkCd = 0, novaT = 0, host = true, epoch = 1, dm = {}, applied = {}, near = null, talk = null;
 let texCache = {};
+const idle = window.requestIdleCallback || (f => setTimeout(f, 60)); let loading = false;
+function preload() { // komşu odalar boş zamanda çizilir, kapıdan geçerken takılma olmaz
+  if (loading) return; const id = R.def.doors.map(d => d[2]).find(k => !texCache[k]); if (!id) return; loading = true;
+  idle(() => { texCache[id] = paintRoom(buildRoom(id, {}), 1.25); layers(ROOMS[id].pal); loading = false; preload(); }, { timeout: 4000 });
+}
 const ov = () => mode === 'talk' || mode === 'shop' || mode === 'end' || mode === 'pause';
 
 function enter(id, x, y, f) {
   if (R && lit[R.id] && R.def.boss) delete lit[R.id];
-  R = buildRoom(id, G.fl); if (!texCache[id]) { const k = Object.keys(texCache); if (k.length > 2) delete texCache[k[0]]; texCache[id] = paintRoom(R, Math.min(1.25, S)); } tex = texCache[id];
+  R = buildRoom(id, G.fl); tex = texCache[id] || (texCache[id] = paintRoom(R, 1.25)); sprites.clear(); preload();
   const old = P; P = newPlayer(x, y); P.f = f || (old ? old.f : 1); if (old) P.vx = old.vx * .6;
   foes = []; shots = []; parts = []; atk = null; bossOn = false; stop = 0; epoch = 1 + Math.floor(Math.random() * 1e9); applied = {}; dm = {}; host = true;
   things = []; let n = 0; const L = lit[id] || (lit[id] = {});
@@ -104,12 +109,12 @@ function netSend() {
 const anim = () => P.dash ? 4 : !P.ground ? (P.vy < 0 ? 2 : 3) : Math.abs(P.vx) > .8 ? 1 : 0;
 
 /* ---- Girdi ---- */
-const K = {}, once = {}, MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'jump', KeyZ: 'jump', KeyJ: 'atk', KeyX: 'atk', KeyK: 'em', KeyC: 'em', ShiftLeft: 'dash', ShiftRight: 'dash', KeyL: 'dash', KeyU: 'nova', KeyV: 'nova', KeyE: 'use', Enter: 'use', Escape: 'esc', KeyM: 'esc', KeyN: 'mute' };
+const K = {}, once = {}, MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'jump', KeyZ: 'jump', KeyJ: 'atk', KeyX: 'atk', KeyK: 'em', KeyC: 'em', ShiftLeft: 'dash', ShiftRight: 'dash', KeyL: 'dash', KeyU: 'nova', KeyV: 'nova', KeyE: 'use', Enter: 'use', Escape: 'esc', KeyM: 'esc', KeyN: 'mute', KeyF: 'fps' };
 const press = k => { if (!K[k]) once[k] = 1; K[k] = 1; }, release = k => { K[k] = 0; };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; const k = MAP[e.code]; if (!k || mode === 'menu') return;
   if (e.target.tagName === 'BUTTON' && mode !== 'play' && mode !== 'talk' && (e.code === 'Space' || e.code === 'Enter')) return;
-  e.preventDefault(); if (e.repeat) return; Snd.init(); if (k === 'esc') return esc(); if (k === 'mute') return mute(); if (mode === 'talk') { if (['use', 'jump', 'atk'].includes(k)) nextTalk(); return; } press(k);
+  e.preventDefault(); if (e.repeat) return; Snd.init(); if (k === 'esc') return esc(); if (k === 'mute') return mute(); if (k === 'fps') { prefs.fps = !prefs.fps; store.set('sonkandil-ayar', prefs); return; } if (mode === 'talk') { if (['use', 'jump', 'atk'].includes(k)) nextTalk(); return; } press(k);
 });
 addEventListener('keyup', e => { const k = MAP[e.code]; if (k) release(k); });
 addEventListener('blur', () => { for (const k in K) K[k] = 0; });
@@ -323,13 +328,13 @@ const clr = () => { for (const k in once) delete once[k]; };
 function clampCam() { cam.x = Math.max(0, Math.min(R.W - VW, cam.x)); cam.y = Math.max(0, Math.min(R.H - VH, cam.y)); }
 
 /* ---- Çizim ---- */
-let LC = mk(256, 136), LX = LC.getContext('2d');
-function resize() { const w = innerWidth, h = innerHeight; VW = Math.round(Math.max(640, Math.min(1040, VH * w / h))); const k = Math.min(w / VW, h / VH); cv.style.width = VW * k + 'px'; cv.style.height = VH * k + 'px'; S = QL < 2 ? (QL ? 1 : .75) : Math.min(2, Math.max(1, k * (devicePixelRatio || 1))); cv.width = VW * S; cv.height = VH * S; LC.width = VW / 4 | 0; LC.height = VH / 4 | 0; if (R) clampCam(); }
+let LC = mk(256, 136), LX = LC.getContext('2d'), GC = mk(256, 136), GX = GC.getContext('2d'), BC = mk(8, 8), BX = BC.getContext('2d', { alpha: false });
+function resize() { const w = innerWidth, h = innerHeight; VW = Math.round(Math.max(640, Math.min(1040, VH * w / h))); const k = Math.min(w / VW, h / VH); cv.style.width = VW * k + 'px'; cv.style.height = VH * k + 'px'; S = QL < 2 ? (QL ? 1 : .75) : Math.min(1.5, Math.max(1, k * (devicePixelRatio || 1))); cv.width = VW * S; cv.height = VH * S; LC.width = VW / 4 | 0; LC.height = VH / 4 | 0; BC.width = VW * .7 | 0; BC.height = VH * .7 | 0; GC.width = LC.width; GC.height = LC.height; sprites.clear(); if (R) clampCam(); }
 addEventListener('resize', resize);
 function draw() {
   const D = R.def, pl = PAL[D.pal]; X.setTransform(S, 0, 0, S, 0, 0); X.globalAlpha = 1;
   const cx = cam.x + (shake ? (Math.random() - .5) * shake : 0), cy = cam.y + (shake ? (Math.random() - .5) * shake : 0);
-  drawBG(X, D.pal, cx, cy, VW, VH, R.H, tt); fog(X, D.pal, cx, cy, VW, VH, tt, .2, .6); X.save(); X.translate(-cx, -cy); const k = tex.width / R.W;
+  const bz = BC.width / VW; BX.setTransform(bz, 0, 0, bz, 0, 0); drawBG(BX, D.pal, cx, cy, VW, VH, R.H, tt); fog(BX, D.pal, cx, cy, VW, VH, tt, .2, .6); X.drawImage(BC, 0, 0, VW, VH); X.save(); X.translate(-cx, -cy); const k = tex.width / R.W;
   const sx = Math.max(0, cx), sy = Math.max(0, cy), sw = Math.min(VW, R.W - sx), sh = Math.min(VH, R.H - sy);
   const vis = (a, b, m) => a > cx - m && a < cx + VW + m && b > cy - m && b < cy + VH + m;
   for (const o of things) if (vis(o.x, o.y - 40, 110) && !((o.k === 'testi' || o.k === 'cini') && G?.fl[o.n]) && !(o.k === 'item' && (G?.ab[o.n] || (o.n === 'buhar' && !G?.fl.boss1)))) drawThing(X, o, tt);
@@ -355,7 +360,7 @@ function draw() {
   for (const o of things) { if (o.lit) add(o.x, o.y - (o.k === 'buyuk' ? 130 : 62), o.k === 'buyuk' ? 700 : 290, '#ff8a4a', .3); else if (o.k === 'muhur') add(o.x, o.y - 30, 60, '#c9515c', .3); else if (o.k === 'bench') add(o.x, o.y - 40, 170, '#5fb3a6', .1); else if ((o.k === 'item' && !G?.ab[o.n]) || (o.k === 'testi' && !G?.fl[o.n])) add(o.x, o.y - 40, 130, '#ffb27a', .3); }
   for (const s of shots) if (s.k !== 9) add(s.x, s.y, 70, '#7fd6d0', .3); for (const e of foes) if (e.k !== 'damla' && e.k !== 'agiz' && e.st !== 'under') add(e.x + e.w / 2 + e.f * 6, e.y + e.h * .4, e.k === 'bekci' || e.k === 'bas' ? 190 : 75, '#ff7a5a', .1);
   LX.globalAlpha = 1; const wg = glow('#ffffff'); for (const l of L) LX.drawImage(wg, (l[0] - l[2]) * z, (l[1] - l[2]) * z, l[2] * 2 * z, l[2] * 2 * z); X.drawImage(LC, 0, 0, VW, VH);
-  X.globalCompositeOperation = 'lighter'; for (const l of L) { X.globalAlpha = l[4]; X.drawImage(glow(l[3]), l[0] - l[2] * .8, l[1] - l[2] * .8, l[2] * 1.6, l[2] * 1.6); } X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1;
+  GX.globalCompositeOperation = 'source-over'; GX.globalAlpha = 1; GX.fillStyle = '#000'; GX.fillRect(0, 0, w, h); GX.globalCompositeOperation = 'lighter'; for (const l of L) { const q = l[2] * .8; GX.globalAlpha = l[4]; GX.drawImage(glow(l[3]), (l[0] - q) * z, (l[1] - q) * z, q * 2 * z, q * 2 * z); } X.globalCompositeOperation = 'lighter'; X.drawImage(GC, 0, 0, VW, VH); X.globalCompositeOperation = 'source-over'; X.globalAlpha = 1;
   if (QL) finish(X, VW, VH, tt, reduce);
   if (mode === 'menu') { const z = VW < 760 ? 3.6 : 5.4; X.save(); X.translate(VW * .72, VH * .86); X.scale(z, z); drawHero(X, 0, 0, -1, 0, prefs.c, tt, 0, 'menu'); X.restore(); } else hud(); if (fade > 0) { X.globalAlpha = Math.min(1, fade); X.fillStyle = pl.deep; X.fillRect(0, 0, VW, VH); X.globalAlpha = 1; } if (dying > 60) { X.globalAlpha = Math.min(1, (dying - 60) / 30); X.fillStyle = '#05080c'; X.fillRect(0, 0, VW, VH); X.globalAlpha = 1; }
 }
@@ -367,13 +372,14 @@ function drawShot(s) {
 }
 function hud() {
   const c = FLAMES[prefs.c]; 
-  for (let i = 0; i < G.mh; i++) { const x = 30 + i * 27; if (i < hp) ink(X, x, 26, 24, tt + i * 5, q => flame(q, x, 32, 1.35, prefs.c, tt + i * 17), 2); else { X.fillStyle = '#3b4f4c'; X.beginPath(); X.arc(x, 31, 4, 0, 7); X.fill(); } }
+  for (let i = 0; i < G.mh; i++) { const x = 30 + i * 27; if (i < hp) ink(X, x, 26, 24, tt + i * 5, q => flame(q, x, 32, 1.35, prefs.c, tt + i * 17), 2, 'hud' + i, 4, prefs.c); else { X.fillStyle = '#3b4f4c'; X.beginPath(); X.arc(x, 31, 4, 0, 7); X.fill(); } }
   const n = tank(); for (let i = 0; i < n; i++) { X.fillStyle = i < oil ? (Math.floor(i / 3) < Math.floor(oil / 3) ? '#ffd27a' : '#b98a4a') : '#2b403e'; X.fillRect(20 + i * 12 + Math.floor(i / 3) * 5, 47, 10, 7); }
   X.font = '600 20px Grenze, Georgia, serif'; X.fillStyle = '#5fb3a6'; X.fillRect(20, 74, 11, 11); X.fillStyle = '#f0b98a'; X.fillRect(27, 80, 9, 9); X.fillStyle = '#f1e8d2'; X.fillText(G.sh, 44, 88); X.textAlign = 'center';
   const out = (s, x, y) => { X.lineWidth = 5; X.lineJoin = 'round'; X.strokeStyle = '#071314'; X.strokeText(s, x, y); X.fillText(s, x, y); };
   if (near && mode === 'play') { X.font = '600 18px Grenze, Georgia, serif'; out((coarse ? 'Konuş' : 'E') + ': ' + ({ bench: 'dinlen', npc: 'konuş', tas: 'oku' })[near.k], near.x - cam.x, near.y - cam.y - (near.k === 'npc' ? 96 : 84)); }
   if (banner) { X.globalAlpha = Math.min(1, banner.t / 25, (190 - banner.t) / 40); X.font = '700 52px "Grenze Gotisch", Grenze, serif'; out(banner.s, VW / 2, 130); const bw = Math.min(150, banner.t * 4); X.strokeStyle = '#f1e8d2'; X.lineWidth = 1.5; X.beginPath(); X.moveTo(VW / 2 - bw, 152); X.quadraticCurveTo(VW / 2, 148, VW / 2 + bw, 153); X.stroke(); X.globalAlpha = 1; }
   if (toast) { X.globalAlpha = Math.min(1, toast.t / 10, (200 - toast.t) / 30); X.font = '600 21px Grenze, Georgia, serif'; out(toast.s, VW / 2, 178); X.globalAlpha = 1; }
+  if (prefs.fps) { X.textAlign = 'left'; X.font = '600 16px Grenze, Georgia, serif'; X.fillText(fps + ' FPS', 20, 112); X.textAlign = 'center'; }
   const b = bossOn && foes.find(e => e.k === 'bas' || e.k === 'bekci'); if (b) { const w = VW * .5, x = VW / 2 - w / 2; X.font = '700 26px "Grenze Gotisch", Grenze, serif'; out(R.def.name, VW / 2, VH - 38); X.fillStyle = '#0b1c1d'; X.fillRect(x - 3, VH - 29, w + 6, 14); X.fillStyle = '#e4574a'; X.fillRect(x, VH - 26, w * Math.max(0, b.hp / b.mh), 8); }
   X.textAlign = 'left';
 }
@@ -393,9 +399,14 @@ if (!inClaude) for (const d of document.querySelectorAll('.link')) {
 
 /* ---- Döngü ---- */
 function menuInit() { G = store.get('sonkandil1') || G; $('bcont').hidden = !store.get('sonkandil1'); $('bnew').className = $('bcont').hidden ? 'go' : ''; $('bnew').textContent = 'Yeni oyun'; Snd.boss = false; G = G || fresh(); R = null; enter('B', 500, 22 * T, 1); G = store.get('sonkandil1'); foes = []; cam.y = 400; clampCam(); fade = 0; banner = null; }
-let last = 0, acc = 0;
-let slow = 0, fr = 0;
-function loop(t) { requestAnimationFrame(loop); const dt = t - last; if (dt < 200) { fr++; if (dt > 24) slow++; } if (fr > 120) { if (slow > 60 && QL > 0) { QL--; resize(); } fr = slow = 0; } acc = Math.min(acc + t - last, 100); last = t; let n = 0; while (acc >= 16.6) { step(); acc -= 16.667; if (++n > 5) { acc = 0; break; } } if (n) draw(); }
+const STEP = 1000 / 60; let last = 0, acc = 0, slow = 0, fr = 0, fps = 60, drawn = 0, fpsT = 0;
+function loop(t) {
+  requestAnimationFrame(loop); let dt = t - last; last = t;
+  if (dt < 200) { fr++; if (dt > 21) slow++; } if (fr >= 90) { if (slow > 30 && QL > 0) { QL--; resize(); } fr = slow = 0; }
+  if (Math.abs(dt - STEP) < 2) dt = STEP; // 60 Hz ekranda her kareye tam bir adım
+  acc = Math.min(acc + dt, 84); let n = 0; while (acc > STEP - .5) { step(); acc -= STEP; n++; } if (n) { draw(); drawn++; }
+  if (t - fpsT > 1000) { fps = Math.round(drawn * 1000 / (t - fpsT)); drawn = 0; fpsT = t; }
+}
 resize(); setMode('menu'); menuInit(); netText(); requestAnimationFrame(loop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'play' && !Net.peers.size) esc(); Snd.ac?.suspend(); } else Snd.ac?.resume(); });
 window.__t = { get s() { return { mode, R, P, foes, shots, hp, oil, G, host, things, bossOn, cam, dm, Net }; }, enter, begin, get QL() { return QL; }, set QL(v) { QL = v; resize(); }, setMode, K, once, step, draw, set hp(v) { hp = v; }, set prefsC(v) { prefs.c = v; } };
