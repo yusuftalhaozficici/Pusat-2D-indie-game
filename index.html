@@ -1,7 +1,66 @@
 <!DOCTYPE html>
-<html lang="tr">
-<meta charset="utf-8">
-<title>Pusat</title>
-<script>location.replace('files/' + location.hash)</script>
-<a href="files/">Pusat oyununu aç</a>
-</html>
+<html lang="tr"><head><meta charset="utf-8"><title>Pusat</title>
+<meta name="claude:search" content="Pusat, Türkçe bir 2B metroidvania: batık bir sarnıçta sis saçan, pelerinli ve kılıçlı bir savaşçıyı yönetir, keşfeder, dövüşür, yeni yetenekler ve iki boss bulursun. Klavye, oyun kolu ya da dokunmatikle oynanır; iki kişi aynı anda birlikte oynayabilir. Karanlık atmosferli, souls-like platform aksiyon oyunu.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Grenze:wght@400;600&family=Grenze+Gotisch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#061516;--ink:#f1e8d2;--dim:#a9c4b8;--fire:#cf2440;--panel:#0e2b2b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:19px/1.45 Grenze,Georgia,serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#g{position:fixed;inset:0;margin:auto;display:block}
+.ov{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto;touch-action:auto}
+[hidden]{display:none!important}
+h1,h2{font-family:"Grenze Gotisch",Grenze,serif;line-height:1;margin:0;font-weight:700}
+h1{font-size:clamp(56px,13vw,124px);color:var(--ink)}
+h2{font-size:38px}
+p{margin:.4em 0}
+button,input{font:inherit;color:inherit}
+button{min-height:46px;padding:6px 20px;border:0;border-radius:4px;background:#1c4a47;cursor:pointer}
+button:hover{background:#27605b}button.go{background:var(--fire);color:#fff;font-weight:600;font-size:22px}button.go:hover{background:#e53a55}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #bfe9f5;outline-offset:2px}
+input{height:46px;font-size:18px;background:#0a2020;border:1px solid #3d6e67;border-radius:4px;padding:0 12px;width:170px;user-select:text;-webkit-user-select:text}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pan{background:var(--panel);border-radius:6px;padding:22px 26px;width:min(620px,100%);max-height:100%;overflow:auto}
+#menu{background:linear-gradient(90deg,#061516f2,#06151699 55%,#06151600);place-items:center start;padding:16px max(5vw,20px)}
+#menu>div{max-width:560px}
+.sw{width:44px;min-height:44px;padding:0;border-radius:50%;border:4px solid #0a2020}.sw[aria-pressed=true]{border-color:var(--ink)}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 24px;font-size:17px}
+.keys div{display:flex;justify-content:space-between;gap:12px}.keys b{color:#bfe9f5;font-weight:600;text-align:right;white-space:nowrap}
+#net{color:var(--dim);font-size:17px}
+#talk{position:fixed;left:50%;bottom:5%;transform:translateX(-50%);width:min(700px,calc(100% - 32px));background:#0e2b2bf5;border-radius:6px;padding:16px 22px;cursor:pointer}
+#talk b{color:#8fdcf5;font-weight:600}#talk small{color:var(--dim);font-size:15px}
+#touch button{position:fixed;width:62px;height:62px;padding:0;border-radius:50%;background:#1c4a4799;font-size:16px;touch-action:none}
+#touch button.on{background:#cf2440bb}
+#top{position:fixed;right:10px;top:10px}#top button{background:#1c4a4799;padding:4px 14px;font-size:16px;min-height:44px}
+#mapc{width:100%;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-height:480px){.ov{place-items:start center}#menu{place-items:start}h1{font-size:52px}}
+</style></head><body>
+<canvas id="g" aria-label="Oyun ekranı"></canvas>
+<div id="top" hidden><button id="bpause" aria-label="Duraklat menüsü">Menü</button></div>
+<div id="touch" hidden></div>
+<div id="talk" hidden></div>
+<div id="menu" class="ov"><div>
+<h1>Pusat</h1>
+<p>Seni bu sarnıca gömdüler ama sis seni bırakmadı. Kılıcını al, ruh ateşlerini yak ve Kör Bekçi’nin karşısına çık.</p>
+<div class="row" style="margin:14px 0"><input id="nick" maxlength="14" placeholder="Adın" aria-label="Adın" autocomplete="off"><span id="cols" class="row" role="group" aria-label="Sis rengi"></span></div>
+<div class="row"><button class="go" id="bcont" hidden>Devam et</button><button class="go" id="bnew">Yeni oyun</button><button id="bhelp">Tuşlar</button><button id="bgfx2">Grafik</button><claude-share></claude-share></div>
+<p id="slow" hidden style="color:#ffb27a">Tarayıcında grafik hızlandırma kapalı görünüyor, oyun bu yüzden takılır. Chrome: Ayarlar, Sistem, “Grafik hızlandırmayı kullan”.</p>
+<p id="net">Tek başına oynuyorsun.</p>
+<div class="link" hidden><div class="row"><button data-l="new">Oda kur</button><input data-l="code" maxlength="5" placeholder="Oda kodu" aria-label="Oda kodu" autocomplete="off" autocapitalize="characters" style="width:120px"><button data-l="join">Katıl</button><button data-l="copy" hidden>Davet linkini kopyala</button><button data-l="leave" hidden>Odadan çık</button></div></div>
+</div></div>
+<div id="pause" class="ov" hidden><div class="pan">
+<h2>Mola</h2><p id="net2"></p>
+<div class="row" style="margin:10px 0 16px"><button class="go" id="bres">Oyuna dön</button><button id="bjoin" hidden>Arkadaşının yanına git</button><button id="bgfx">Grafik</button><button id="bsnd">Ses: açık</button><button id="bmain">Ana menü</button></div>
+<div class="link" hidden><div class="row"><button data-l="new">Oda kur</button><input data-l="code" maxlength="5" placeholder="Oda kodu" aria-label="Oda kodu" autocomplete="off" autocapitalize="characters" style="width:120px"><button data-l="join">Katıl</button><button data-l="copy" hidden>Davet linkini kopyala</button><button data-l="leave" hidden>Odadan çık</button></div></div>
+<canvas id="mapc" style="margin-top:12px" width="1160" height="610" aria-label="Harita"></canvas>
+<div class="keys" id="keys" style="margin-top:14px"></div>
+</div></div>
+<div id="shop" class="ov" hidden><div class="pan"><h2>Şadırvan</h2><p>Dinlendin: canın doldu, oyun kaydedildi. Ruh ateşleri yeniden yakılabilir.</p><p id="shopc"></p><div class="row"><button id="up1"></button><button id="up2"></button><button class="go" id="bshop">Kalk</button></div></div></div>
+<div id="end" class="ov" hidden><div class="pan"><h2>Sis dağıldı</h2><p>Yüzünü takan pus, son kılıç darbenle dağıldı. Kör Bekçi haklıydı: seni gömdüğü gece pus içine girmesin diye başında beklemişti. Yukarıda, ilk kez, sabah oluyor.</p><p id="endc"></p><div class="row"><button class="go" id="bend">Sarnıçta gezmeye devam et</button></div></div></div>
+<script src="world.js"></script>
+<script src="net.js"></script>
+<script src="art.js"></script>
+<script src="game.js"></script>
+</body></html>
